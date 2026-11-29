@@ -526,7 +526,62 @@ function buildCube() {
 // 5. 3D INITIALIZATION
 // ================================================================
 let isFirstRender = true;
-const BASE_FOV = 35;
+const BASE_FOV = 14;
+const CUBE_DIRECTION = new THREE.Vector3(0.55, 0.50, 0.67).normalize();
+
+function updateCameraFit() {
+    const container = document.getElementById('canvas-container');
+    if (!container || !camera || !renderer) return;
+
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    if (w === 0 || h === 0) return;
+
+    const aspect = w / h;
+    camera.aspect = aspect;
+    camera.fov = BASE_FOV;
+
+    const topBar = document.getElementById('top-bar');
+    const controlsPanel = document.getElementById('controls-panel');
+
+    const topOccupied = topBar ? (topBar.getBoundingClientRect().bottom + 12) : 70;
+    const bottomOccupied = controlsPanel ? (h - controlsPanel.getBoundingClientRect().top + 14) : 250;
+
+    const freeCenterY = topOccupied + (h - topOccupied - bottomOccupied) / 2;
+    const verticalShift = Math.round((h / 2) - freeCenterY);
+
+    camera.setViewOffset(w, h, 0, verticalShift, w, h);
+
+    const cubeVisualDiameter = 4.9;
+    const fillRatioWidth = 0.72;
+    const fillRatioHeight = 0.78;
+
+    const freeHeight = Math.max(h - topOccupied - bottomOccupied, 150);
+    const vFovRad = THREE.MathUtils.degToRad(camera.fov);
+    const hFovRad = 2 * Math.atan(Math.tan(vFovRad / 2) * aspect);
+
+    const distByWidth = (cubeVisualDiameter / fillRatioWidth) / (2 * Math.tan(hFovRad / 2));
+    const distByHeight = ((cubeVisualDiameter / fillRatioHeight) * (h / freeHeight)) / (2 * Math.tan(vFovRad / 2));
+    const optimalDistance = Math.max(distByWidth, distByHeight);
+
+    const target = controls ? controls.target : new THREE.Vector3(0, 0, 0);
+    const currentDir = camera.position.clone().sub(target);
+    if (currentDir.lengthSq() < 0.001) {
+        currentDir.copy(CUBE_DIRECTION);
+    } else {
+        currentDir.normalize();
+    }
+
+    camera.position.copy(currentDir.multiplyScalar(optimalDistance));
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h);
+
+    if (controls) {
+        controls.minDistance = optimalDistance * 0.6;
+        controls.maxDistance = optimalDistance * 1.8;
+        controls.update();
+    }
+}
 
 function init3D() {
     initLanguage().then(() => {
@@ -534,14 +589,14 @@ function init3D() {
 
         if (typeof THREE === 'undefined') {
             console.error('❌ Three.js not loaded!');
-            document.getElementById('canvas-container').innerHTML = `
+            container.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:center; height:100%; flex-direction:column; gap:10px; color:#fff; text-align:center; padding:20px;">
                     <h2>⚠️ Loading error</h2>
                     <p>Failed to load 3D engine.<br>Check your internet connection.</p>
                     <button onclick="location.reload()" style="padding:10px 30px; background:#27ae60; border:none; color:#fff; border-radius:8px; font-size:16px; cursor:pointer;">Reload</button>
                 </div>
             `;
-            document.getElementById('canvas-container').classList.add('loaded');
+            container.classList.add('loaded');
             hideLoadingScreen();
             return;
         }
@@ -550,10 +605,11 @@ function init3D() {
         updateProgress(10, t.init_3d);
 
         scene = new THREE.Scene();
-        // Збалансований FOV = 35 прибирає перспективне спотворення ("риб'яче око")
-        camera = new THREE.PerspectiveCamera(BASE_FOV, container.clientWidth / container.clientHeight, 0.1, 100);
-        // Природний ізометричний ракурс без завалу перспективи
-        camera.position.set(5.6, 4.8, 7.8);
+
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        camera = new THREE.PerspectiveCamera(BASE_FOV, w / h, 0.1, 150);
+        camera.position.copy(CUBE_DIRECTION).multiplyScalar(22);
 
         updateProgress(40, t.setup_renderer);
         renderer = new THREE.WebGLRenderer({
@@ -562,12 +618,11 @@ function init3D() {
             precision: 'highp',
             powerPreference: 'high-performance'
         });
-        renderer.setSize(container.clientWidth, container.clientHeight);
+        renderer.setSize(w, h);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setClearColor(0x529b89, 1);
         container.appendChild(renderer.domElement);
 
-        // Обов'язкова прив'язка захисту від втрати WebGL-контексту на Android
         renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
         renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
 
@@ -578,14 +633,10 @@ function init3D() {
         controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.08;
-        // Центр обертання строго в центрі куба (0, 0, 0) — прибирає ефект нависання
         controls.target.set(0, 0, 0);
         controls.minPolarAngle = 0;
         controls.maxPolarAngle = Math.PI;
-        controls.minDistance = 2.5;
-        controls.maxDistance = 25;
         controls.zoomSpeed = -1.2;
-        controls.update();
 
         controls.addEventListener('change', function() {
             if (showLabels) updateFaceLabels();
@@ -613,8 +664,7 @@ function init3D() {
 
         loadSavedStateSync();
 
-        // Одразу застосовуємо правильний розмір і оптичний зсув
-        onWindowResize();
+        updateCameraFit();
 
         if (renderer && scene && camera) {
             renderer.render(scene, camera);
@@ -631,18 +681,24 @@ function init3D() {
         isFirstRender = true;
         container.classList.add('loaded');
 
+        if ('ResizeObserver' in window) {
+            const resizeObserver = new ResizeObserver(() => {
+                onWindowResize();
+            });
+            resizeObserver.observe(container);
+        }
         window.addEventListener('resize', onWindowResize);
 
         updateProgress(95, t.starting_animation);
         animateLoop();
 
-        // Фікс для AAB: надійна ініціалізація розміру
+        // Фікс для AAB: надійна ініціалізація розміру після відмальовки системних панелей
         let resizeAttempts = 0;
         function tryResize() {
             applyResize();
             resizeAttempts++;
             if (resizeAttempts < 5) {
-                setTimeout(tryResize, 300 * resizeAttempts);
+                setTimeout(tryResize, 250 * resizeAttempts);
             }
         }
         requestAnimationFrame(tryResize);
@@ -788,7 +844,6 @@ function executeMove(moveStr) {
     if (isPrime) targetAngle = -targetAngle;
     if (isDouble) targetAngle = targetAngle * 2;
 
-    // Однакова швидкість обертання в мс на 60Hz і 120Hz екранах
     const durationMs = (isScrambling || currentMode === 'auto') ? 130 : (moveQueue.length > 2 ? 110 : 210);
     const startTime = performance.now();
 
@@ -926,9 +981,10 @@ function triggerReset() {
     document.querySelectorAll('.algo-item').forEach(el => el.classList.remove('selected'));
     buildCube();
     lastSolvedState = true;
-    if (controls) {
+    if (camera && controls) {
+        camera.position.copy(CUBE_DIRECTION).multiplyScalar(22);
         controls.target.set(0, 0, 0);
-        controls.update();
+        updateCameraFit();
     }
     updateResetButtonState();
     updateFaceLabels();
@@ -1004,31 +1060,10 @@ function switchTheme(themeKey, element) {
 }
 
 function onWindowResize() {
-    const container = document.getElementById('canvas-container');
-    if (!container || !camera || !renderer) return;
-
-    const w = container.clientWidth;
-    const h = container.clientHeight;
-    if (w === 0 || h === 0) return;
-
-    const aspect = w / h;
-    camera.aspect = aspect;
-
-    // Адаптивний FOV для портретних екранів без перспективного завалу
-    if (aspect < 1) {
-        const halfFovRad = THREE.MathUtils.degToRad(BASE_FOV / 2);
-        const adjustedHalfFov = Math.atan(Math.tan(halfFovRad) / Math.max(aspect, 0.62));
-        camera.fov = THREE.MathUtils.radToDeg(adjustedHalfFov) * 2;
-    } else {
-        camera.fov = BASE_FOV;
+    updateCameraFit();
+    if (renderer && scene && camera) {
+        renderer.render(scene, camera);
     }
-
-    // Піднімаємо куб на 8% вище нижньої панелі керування БЕЗ нахилу камери
-    const verticalShift = Math.round(h * 0.08);
-    camera.setViewOffset(w, h, 0, verticalShift, w, h);
-
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
 }
 
 function applyResize() {
