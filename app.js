@@ -526,8 +526,8 @@ function buildCube() {
 // 5. 3D INITIALIZATION
 // ================================================================
 let isFirstRender = true;
-const BASE_FOV = 28; // Природний об'єктив 50 мм: повертає живий об'єм і прибирає «задирання» дальнього кута
-const CUBE_DIRECTION = new THREE.Vector3(0.58, 0.45, 0.68).normalize();
+const BASE_FOV = 26;
+const CUBE_DIRECTION = new THREE.Vector3(-0.38, 0.34, 0.92).normalize();
 
 function updateCameraFit() {
     const container = document.getElementById('canvas-container');
@@ -553,7 +553,7 @@ function updateCameraFit() {
     camera.setViewOffset(w, h, 0, verticalShift, w, h);
 
     const cubeVisualDiameter = 4.9;
-    const fillRatioWidth = 0.72;
+    const fillRatioWidth = 0.75;
     const fillRatioHeight = 0.78;
 
     const freeHeight = Math.max(h - topOccupied - bottomOccupied, 150);
