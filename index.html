@@ -243,9 +243,9 @@
         }
     </style>
 
-    <script defer src="js/three.min.js"></script>
+        <script defer src="js/three.min.js"></script>
     <script defer src="js/OrbitControls.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="app.js?v=1.0.18"></script>
 </head>
 <body>
 
@@ -463,7 +463,18 @@
             <button class="settings-close-btn" onclick="closeScoresModal()">✕ Close</button>
             <button class="settings-close-btn" onclick="clearScores()" style="background: #922b21; margin-top: 8px;">🗑 Clear History</button>
         </div>
-    </div>
+        </div>
 
+    <script>
+        if (window.Capacitor && 'serviceWorker' in navigator) {
+            navigator.serviceWorker.getRegistrations().then(regs => {
+                regs.forEach(reg => reg.unregister());
+            });
+            if ('caches' in window) {
+                caches.keys().then(names => names.forEach(name => caches.delete(name)));
+            }
+        }
+    </script>
 </body>
 </html>
+
