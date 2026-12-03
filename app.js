@@ -527,7 +527,7 @@ function buildCube() {
 // ================================================================
 let isFirstRender = true;
 const BASE_FOV = 26;
-const CUBE_DIRECTION = new THREE.Vector3(-0.38, 0.34, 0.92).normalize();
+const CUBE_DIRECTION = new THREE.Vector3(-0.56, 0.42, 0.71).normalize();
 
 function updateCameraFit() {
     const container = document.getElementById('canvas-container');
@@ -552,9 +552,10 @@ function updateCameraFit() {
 
     camera.setViewOffset(w, h, 0, verticalShift, w, h);
 
-    const cubeVisualDiameter = 4.9;
-    const fillRatioWidth = 0.75;
-    const fillRatioHeight = 0.78;
+    const cubeVisualDiameter = 4.05;
+    const fillRatioWidth = 0.80;
+    const fillRatioHeight = 0.82;
+
 
     const freeHeight = Math.max(h - topOccupied - bottomOccupied, 150);
     const vFovRad = THREE.MathUtils.degToRad(camera.fov);
