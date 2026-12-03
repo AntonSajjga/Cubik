@@ -171,7 +171,8 @@ function applyLanguage(lang) {
     document.title = t.share_title + ' PRO';
 
     updateAlgorithmList();
-}
+    loadSubscriptionPrices();
+    }
 
 async function setLanguage(lang, element) {
     document.querySelectorAll('.lang-option').forEach(el => el.classList.remove('active'));
@@ -1327,50 +1328,69 @@ function updateProUI() {
 }
 
 async function loadSubscriptionPrices() {
-  const NativePurchases = getNativePurchases();
-  if (!NativePurchases) return;
+    const t = translations || {};
+    const btnM = document.getElementById('btn-buy-monthly');
+    const btnY = document.getElementById('btn-buy-yearly');
 
-  try {
-    const productsResult = await NativePurchases.getProducts({
-      productIdentifiers: [SUBSCRIPTION_ID],
-      productType: 'subs'
-    });
+    // 1. Спочатку ставимо перекладений текст із locales/*.json
+    if (btnM && t.subscribe_month) btnM.innerHTML = t.subscribe_month;
+    if (btnY && t.subscribe_year) btnY.innerHTML = t.subscribe_year;
 
-    console.log('💰 Отримані ціни для кнопок:', JSON.stringify(productsResult, null, 2));
-    
-    const products = productsResult?.products || productsResult || [];
-    if (!Array.isArray(products) || products.length === 0) {
-        console.warn('Продукти не знайдено');
-        return;
+    const NativePurchases = getNativePurchases();
+    if (!NativePurchases) return;
+
+    try {
+        const productsResult = await NativePurchases.getProducts({
+            productIdentifiers: [SUBSCRIPTION_ID],
+            productType: 'SUBS'
+        });
+
+        const products = productsResult?.products || productsResult || [];
+        if (!Array.isArray(products) || products.length === 0) return;
+
+        const extractPrice = (p) => {
+            if (!p) return null;
+            if (p.priceString && p.priceString !== 'Free' && p.priceString !== '0') return p.priceString;
+            if (p.formattedPrice && p.formattedPrice !== 'Free' && p.formattedPrice !== '0') return p.formattedPrice;
+            if (Array.isArray(p.pricingPhases) && p.pricingPhases.length > 0) {
+                const paidPhase = p.pricingPhases.find(ph => ph.priceAmountMicros > 0) || p.pricingPhases[p.pricingPhases.length - 1];
+                if (paidPhase?.formattedPrice) return paidPhase.formattedPrice;
+            }
+            return p.priceString || null;
+        };
+
+        const monthly = products.find(p => {
+            const id = (p.planIdentifier || p.basePlanId || p.identifier || '').toLowerCase();
+            return id.includes('monthly');
+        });
+
+        const yearly = products.find(p => {
+            const id = (p.planIdentifier || p.basePlanId || p.identifier || '').toLowerCase();
+            return id.includes('annual') || id.includes('yearly');
+        });
+
+        // 2. Підставляємо реальну ціну регіону замість $4.99 / $20.99 зі збереженням мови
+        const monthlyPrice = extractPrice(monthly);
+        if (monthlyPrice && btnM) {
+            if (t.subscribe_month && /\$\d+([.,]\d+)?/.test(t.subscribe_month)) {
+                btnM.innerHTML = t.subscribe_month.replace(/\$\d+([.,]\d+)?/, monthlyPrice);
+            } else {
+                btnM.innerHTML = `📅 ${t.monthly || 'Monthly'} PRO — ${monthlyPrice}`;
+            }
+        }
+
+        const yearlyPrice = extractPrice(yearly);
+        if (yearlyPrice && btnY) {
+            if (t.subscribe_year && /\$\d+([.,]\d+)?/.test(t.subscribe_year)) {
+                btnY.innerHTML = t.subscribe_year.replace(/\$\d+([.,]\d+)?/, yearlyPrice);
+            } else {
+                btnY.innerHTML = `👑 ${t.yearly || 'Yearly'} PRO — ${yearlyPrice}`;
+            }
+        }
+
+    } catch (e) {
+        console.warn('Не вдалося підтягнути ціни:', e);
     }
-
-    const monthly = products.find(p => {
-        const id = (p.planIdentifier || p.basePlanId || p.identifier || '').toLowerCase();
-        return id.includes('monthly');
-    });
-    
-    const yearly = products.find(p => {
-        const id = (p.planIdentifier || p.basePlanId || p.identifier || '').toLowerCase();
-        return id.includes('annual') || id.includes('yearly');
-    });
-
-    if (monthly && monthly.priceString) {
-      const btnM = document.getElementById('btn-buy-monthly');
-      if (btnM) btnM.innerHTML = `📅 Monthly PRO — ${monthly.priceString}`;
-    } else {
-      console.warn('Ціну для monthly не знайдено в об\'єкті:', monthly);
-    }
-
-    if (yearly && yearly.priceString) {
-      const btnY = document.getElementById('btn-buy-yearly');
-      if (btnY) btnY.innerHTML = `👑 Yearly PRO — ${yearly.priceString}`;
-    } else {
-      console.warn('Ціну для yearly не знайдено в об\'єкті:', yearly);
-    }
-
-  } catch (e) {
-    console.warn('Не вдалося підтягнути ціни:', e);
-  }
 }
 // ================================================================
 // 8. MODAL FUNCTIONS
