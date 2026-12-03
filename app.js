@@ -845,7 +845,7 @@ function executeMove(moveStr) {
     if (isPrime) targetAngle = -targetAngle;
     if (isDouble) targetAngle = targetAngle * 2;
 
-    const durationMs = (isScrambling || currentMode === 'auto') ? 130 : (moveQueue.length > 2 ? 110 : 210);
+    const durationMs = isScrambling ? 160 : (currentMode === 'auto' ? 380 : (moveQueue.length > 2 ? 220 : 320));
     const startTime = performance.now();
 
     function animateRotation(now) {
