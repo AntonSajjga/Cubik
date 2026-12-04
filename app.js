@@ -1576,31 +1576,52 @@ document.addEventListener('click', function(e) {
 });
 
 function rateApp() {
-    const url = 'https://play.google.com/store/apps/details?id=your.app.id';
+    const url = 'https://play.google.com/store/apps/details?id=com.yermakov.logixcube';
     window.open(url, '_blank');
 }
 
-function shareApp() {
-    const t = translations;
-    if (navigator.share) {
-        navigator.share({
-            title: t.share_title,
-            text: t.share_text,
-            url: window.location.href
-        }).catch(() => {});
-    } else {
-        const url = window.location.href;
-        const text = t.share_text + ' ' + url;
-        if (navigator.clipboard) {
-            navigator.clipboard.writeText(text).then(() => {
-                alert(t.share_copied);
+async function shareApp() {
+    const t = translations || {};
+    const title = t.share_title || "LogiXcube 3D";
+    const text = t.share_text || "Try Rubik's Cube 3D! Solve and learn algorithms! 🎲";
+    const appUrl = "https://play.google.com/store/apps/details?id=com.yermakov.logixcube";
+
+    const CapShare = window.Capacitor?.Plugins?.Share;
+    if (CapShare) {
+        try {
+            await CapShare.share({
+                title: title,
+                text: text,
+                url: appUrl,
+                dialogTitle: title
             });
-        } else {
-            prompt(t.copy_link, text);
+            return;
+        } catch (err) {
+            if (err?.message?.includes('cancel')) return;
         }
     }
-}
 
+    if (navigator.share) {
+        try {
+            await navigator.share({
+                title: title,
+                text: text,
+                url: appUrl
+            });
+            return;
+        } catch (err) {
+            if (err.name === 'AbortError') return;
+        }
+    }
+
+    const fullText = `${text} ${appUrl}`;
+    try {
+        await navigator.clipboard.writeText(fullText);
+        alert(t.share_copied || "Link copied! Share with friends.");
+    } catch (e) {
+        prompt(t.copy_link || "Copy link:", fullText);
+    }
+}
 function feedbackApp() {
     const t = translations;
     window.location.href = 'mailto:logixcube2026@gmail.com?subject=' + encodeURIComponent(t.email_subject);
